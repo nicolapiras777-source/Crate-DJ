@@ -98,6 +98,8 @@ tbody tr { cursor: pointer; }
 tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 tbody tr.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pill { font: 500 11px var(--f-mono); padding: 2px 7px; border-radius: 99px; border: 1px solid currentColor; }
+.button.pill, button.pill { background: none; cursor: pointer; }
+button.pill:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .pill.want { color: var(--want); }
 .pill.have { color: var(--have); }
 .star { background: none; border: 0; padding: 0 6px; font-size: 19px; line-height: 1; cursor: pointer; }
@@ -452,7 +454,7 @@ window.claude = { use: async function (name) {
         '<td class="mono">' + esc(t.bpm || "") + "</td>" +
         '<td class="mono">' + esc(t.key) + "</td>" +
         '<td class="int"><button class="star ' + interestOf(t) + '" data-star="1" title="' + INTEREST[interestOf(t)].l + ' (clic per cambiare)" aria-label="Interesse: ' + INTEREST[interestOf(t)].l + '">★</button></td>' +
-        '<td class="st"><span class="pill ' + (t.status === "have" ? "have" : "want") + '">' + (STATUS[t.status] || STATUS.want) + "</span></td></tr>";
+        '<td class="st"><button type="button" class="pill ' + (t.status === "have" ? "have" : "want") + '" data-pill="1" title="Clic per cambiare stato">' + (STATUS[t.status] || STATUS.want) + "</button></td></tr>";
     }).join("");
     var empty = $("empty");
     if (!tracks.length) {
@@ -1066,6 +1068,11 @@ window.claude = { use: async function (name) {
       if (e.target.closest("td.chk")) {
         var cid = tr.dataset.id; if (checked.has(cid)) checked.delete(cid); else checked.add(cid);
         bulkArm = false; renderTable(); return;
+      }
+      if (e.target.closest(".pill[data-pill]")) {
+        var tp = tracks.find(function (x) { return x.id === tr.dataset.id; });
+        if (tp) saveTrack(Object.assign({}, tp, { status: tp.status === "have" ? "want" : "have" }));
+        return;
       }
       if (e.target.closest(".star")) {
         var tt = tracks.find(function (x) { return x.id === tr.dataset.id; });
