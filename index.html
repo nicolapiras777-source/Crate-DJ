@@ -306,7 +306,7 @@ window.claude = { use: async function (name) {
   var checked = new Set();     // id dei brani spuntati per l'eliminazione multipla
   var bulkArm = false, bulkTimer = null;
   var delMode = false;
-  var playlists = [], activePl = null, plNaming = false, plRenaming = null, plDelArm = false, plCol = null;
+  var playlists = [], activePl = null, statusTab = "", plNaming = false, plRenaming = null, plDelArm = false, plCol = null;
   var LS_PL = "crate-dj-playlists-v1", plTimer = null, LS_BK = "crate-dj-lastbackup";         // modalità eliminazione: mostra caselle e barra
   var lastDeckSig = "";
   var $ = function (id) { return document.getElementById(id); };
@@ -393,6 +393,7 @@ window.claude = { use: async function (name) {
       if (g && t.genre !== g) return false;
       if (k && String(t.key || "").toUpperCase() !== k) return false;
       if (s && t.status !== s) return false;
+      if (statusTab && !activePl && (t.status === "have") !== (statusTab === "have")) return false;
       if (plObj && plObj.ids.indexOf(t.id) < 0) return false;
       var ti = interestOf(t);
       if (iv === "hide") { if (ti === "no") return false; } else if (iv && ti !== iv) return false;
@@ -466,7 +467,7 @@ window.claude = { use: async function (name) {
     } else empty.hidden = true;
     renderBulk(list);
     var want = tracks.filter(function (t) { return t.status !== "have"; }).length;
-    $("counts").innerHTML = tracks.length ? "<b>" + tracks.length + "</b> brani nel database" + (list.length !== tracks.length ? " · <b>" + list.length + "</b> " + (activePl && plOf(activePl) ? "in «" + esc(plOf(activePl).name) + "»" : "con i filtri") : "") + " · <b>" + want + "</b> da comprare" : "";
+    $("counts").innerHTML = tracks.length ? "<b>" + tracks.length + "</b> brani nel database" + (list.length !== tracks.length ? " · <b>" + list.length + "</b> " + (activePl && plOf(activePl) ? "in «" + esc(plOf(activePl).name) + "»" : statusTab && !activePl ? "in «" + (statusTab === "have" ? "Comprati" : "Da comprare") + "»" : "con i filtri") : "") + " · <b>" + want + "</b> da comprare · <b>" + (tracks.length - want) + "</b> comprati" : "";
   }
   function setDelMode(on) {
     delMode = on;
@@ -540,7 +541,10 @@ window.claude = { use: async function (name) {
     if (ae && (ae.id === "pl-name" || ae.id === "pl-rename")) return;
     if (!tracks.length && !playlists.length) { box.hidden = true; return; }
     box.hidden = false;
-    var h = '<button type="button" class="pltab' + (!activePl ? " on" : "") + '" data-pl-tab="">Tutti i brani<span class="n">' + tracks.length + "</span></button>";
+    var nWant = tracks.filter(function (t) { return t.status !== "have"; }).length;
+    var h = '<button type="button" class="pltab' + (!activePl && !statusTab ? " on" : "") + '" data-pl-tab="">Tutti i brani<span class="n">' + tracks.length + "</span></button>" +
+      '<button type="button" class="pltab' + (!activePl && statusTab === "want" ? " on" : "") + '" data-pl-tab="__want">Da comprare<span class="n">' + nWant + "</span></button>" +
+      '<button type="button" class="pltab' + (!activePl && statusTab === "have" ? " on" : "") + '" data-pl-tab="__have">Comprati<span class="n">' + (tracks.length - nWant) + "</span></button>";
     playlists.forEach(function (p) {
       h += '<button type="button" class="pltab' + (p.id === activePl ? " on" : "") + '" data-pl-tab="' + esc(p.id) + '">' + esc(p.name) + '<span class="n">' + plCount(p) + "</span></button>";
     });
@@ -1095,7 +1099,7 @@ window.claude = { use: async function (name) {
     }
     $("pltabs").onclick = function (e) {
       var tab = e.target.closest("[data-pl-tab]");
-      if (tab) { activePl = tab.dataset.plTab || null; plNaming = false; plRenaming = null; plDelArm = false; checked.clear(); bulkArm = false; renderAll(); return; }
+      if (tab) { var tv = tab.dataset.plTab || ""; statusTab = tv === "__want" ? "want" : tv === "__have" ? "have" : ""; activePl = statusTab ? null : (tv || null); plNaming = false; plRenaming = null; plDelArm = false; checked.clear(); bulkArm = false; renderAll(); return; }
       var b = e.target.closest("[data-pl-act]"); if (!b) return;
       var a = b.dataset.plAct;
       if (a === "new") { plNaming = true; plRenaming = null; renderPlTabs(); }
