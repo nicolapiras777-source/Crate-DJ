@@ -48,6 +48,26 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
+.shell { display: flex; gap: 14px; align-items: flex-start; max-width: 1740px; margin: 0 auto; }
+.shell > .wrap { flex: 1; min-width: 0; margin: 0; max-width: none; }
+.rail { position: sticky; top: 20px; width: 62px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.railbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px 7px; border: 1px solid transparent; border-radius: 7px; background: none; font-size: 11px; letter-spacing: .03em; color: var(--muted); }
+.railbtn .ic { font-size: 19px; line-height: 1; }
+.railbtn:hover { color: var(--ink); border-color: var(--line); }
+.railbtn.on { color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+.rtable { min-width: 520px; }
+.rtable th { cursor: default; }
+.rtable th[data-rs] { cursor: pointer; }
+.rtable td.r, .rtable th.r { text-align: right; }
+.rtable tfoot td { position: sticky; bottom: 0; background: var(--surface); font-weight: 600; border-top: 2px solid var(--line); border-bottom: 0; }
+.rbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.rbar label { width: 150px; }
+.rwarn { color: var(--muted); font-size: 12px; margin: 0; }
+@media (max-width: 700px) {
+  .shell { flex-direction: column; }
+  .rail { position: static; width: 100%; flex-direction: row; }
+  .railbtn { flex: 1; flex-direction: row; justify-content: center; gap: 8px; padding: 8px; font-size: 13px; }
+}
 .wrap { max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 header .titlebox { margin-right: 14px; }
@@ -189,7 +209,12 @@ form textarea { resize: vertical; min-height: 56px; }
 </head>
 <body>
 
-<div class="wrap">
+<div class="shell">
+<nav class="rail" aria-label="Sezioni">
+  <button type="button" class="railbtn on" data-view="brani" title="Il database dei brani"><span class="ic">&#9834;</span>Brani</button>
+  <button type="button" class="railbtn" data-view="report" title="Report degli acquisti"><span class="ic">&#8364;</span>Report</button>
+</nav>
+<div class="wrap" id="view-brani">
   <header>
     <div class="titlebox"><h1>Crate</h1>
     <span class="counts" id="counts"></span></div>
@@ -201,7 +226,6 @@ form textarea { resize: vertical; min-height: 56px; }
     <input id="in-csv" type="file" accept=".csv,.xlsx,.xls,text/csv,text/plain" hidden>
     <button id="btn-export" type="button">Esporta CSV</button>
     <button id="btn-xlsx" type="button">Esporta Excel</button>
-    <button id="btn-report" type="button" title="Excel con data, artista, brano, prezzo e totale speso dei brani comprati">Report acquisti</button>
     <button id="btn-theme" type="button" aria-label="Tema"></button>
     <button id="btn-delmode" type="button">Seleziona…</button>
   </header>
@@ -261,6 +285,31 @@ form textarea { resize: vertical; min-height: 56px; }
     <input id="in-backup" type="file" accept=".json,application/json" hidden>
     <span id="bk-last"></span>
   </div>
+</div>
+<section class="wrap" id="view-report" hidden>
+  <header>
+    <div class="titlebox"><h1>Report</h1><span class="counts" id="r-sum"></span></div>
+    <span class="spacer"></span>
+    <button id="r-xlsx" type="button" class="primary">Scarica Excel</button>
+  </header>
+  <div class="rbar">
+    <label>Dal<input type="date" id="r-from"></label>
+    <label>Al<input type="date" id="r-to"></label>
+    <button type="button" id="r-month">Questo mese</button>
+    <button type="button" id="r-year">Quest&#39;anno</button>
+    <button type="button" id="r-all" class="ghost">Tutto</button>
+  </div>
+  <div class="tablebox" id="r-box">
+    <table class="rtable">
+      <colgroup><col style="width:44px"><col style="width:110px"><col><col><col style="width:120px"></colgroup>
+      <thead><tr><th class="n">N.</th><th data-rs="paidAt" id="rh-paidAt">Data</th><th data-rs="artist" id="rh-artist">Artista</th><th data-rs="title" id="rh-title">Brano</th><th class="r" data-rs="price" id="rh-price">Prezzo (&#8364;)</th></tr></thead>
+      <tbody id="r-body"></tbody>
+      <tfoot><tr><td></td><td></td><td></td><td>Totale speso</td><td class="r mono" id="r-total"></td></tr></tfoot>
+    </table>
+    <div id="r-empty" class="empty" hidden></div>
+  </div>
+  <p class="rwarn" id="r-warn"></p>
+</section>
 </div>
 <div class="toast" id="toast" hidden></div>
 <datalist id="keys"></datalist>
@@ -665,7 +714,7 @@ window.claude = { use: async function (name) {
     return '<div class="note">I file audio collegati restano in questa pagina finché non la chiudi. I link di ascolto e acquisto vengono salvati.</div>';
   }
   function renderAll() {
-    renderFilterOptions(); renderHead(); renderPlTabs(); renderTable(); renderDeck(false);
+    renderFilterOptions(); renderHead(); renderPlTabs(); renderTable(); renderDeck(false); renderReport();
   }
 
   /* ---------- audio ---------- */
@@ -1068,14 +1117,75 @@ window.claude = { use: async function (name) {
     } catch (e) { if (!e || e.code !== "declined") toast("Esportazione non riuscita"); }
   }
 
+  var view = "brani", rSort = { k: "paidAt", dir: 1 };
+  function reportList() {
+    var from = $("r-from").value, to = $("r-to").value;
+    var list = tracks.filter(function (t) {
+      if (t.status !== "have") return false;
+      if (from || to) { if (!t.paidAt) return false; if (from && t.paidAt < from) return false; if (to && t.paidAt > to) return false; }
+      return true;
+    });
+    var k = rSort.k, dir = rSort.dir;
+    return list.sort(function (a, b) {
+      var x = a[k], y = b[k], mx = x == null || x === "", my = y == null || y === "";
+      if (mx || my) return mx && my ? 0 : mx ? 1 : -1;
+      var c = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "it");
+      return c * dir || String(a.paidAt || "9").localeCompare(String(b.paidAt || "9")) || String(a.artist || "").localeCompare(String(b.artist || ""));
+    });
+  }
+  function renderReport() {
+    if (view !== "report") return;
+    var list = reportList(), all = tracks.filter(function (t) { return t.status === "have"; });
+    var body = $("r-body"), h = "";
+    list.forEach(function (t, i) {
+      h += '<tr data-id="' + esc(t.id) + '" title="Apri il brano"><td class="n">' + (i + 1) + '</td><td class="mono">' + (t.paidAt ? fmtDate(t.paidAt) : "\u2014") + '</td><td class="tx">' + esc(t.artist || "") + '</td><td class="t">' + esc(t.title || "") + '</td><td class="r mono">' + (typeof t.price === "number" ? eur(t.price) : "\u2014") + "</td></tr>";
+    });
+    body.innerHTML = h;
+    ["paidAt", "artist", "title", "price"].forEach(function (k) {
+      var th = $("rh-" + k), base = th.textContent.replace(/\s*[\u25b2\u25bc]$/, "");
+      th.textContent = base + (rSort.k === k ? (rSort.dir > 0 ? " \u25b2" : " \u25bc") : "");
+      if (rSort.k === k) th.setAttribute("aria-sort", rSort.dir > 0 ? "ascending" : "descending"); else th.removeAttribute("aria-sort");
+    });
+    var tot = spentOf(list), filt = !!($("r-from").value || $("r-to").value);
+    $("r-total").textContent = eur(tot);
+    $("r-sum").innerHTML = "<b>" + list.length + "</b> acquisti" + (filt ? " nel periodo" : "") + " \u00b7 speso <b>" + eur(tot) + "</b>" + (filt && all.length !== list.length ? " (totale generale " + eur(spentOf(all)) + ")" : "");
+    var e = $("r-empty");
+    if (!list.length) { e.hidden = false; e.innerHTML = all.length ? "<strong>Nessun acquisto nel periodo</strong><span>Cambia le date o premi \u00abTutto\u00bb.</span>" : "<strong>Ancora nessun acquisto</strong><span>Nei Brani clicca su \u00abDa comprare\u00bb per segnare un brano come comprato e inserire data e prezzo.</span>"; } else e.hidden = true;
+    var noPrice = list.filter(function (t) { return typeof t.price !== "number"; }).length, noDate = list.filter(function (t) { return !t.paidAt; }).length;
+    $("r-warn").textContent = (noPrice || noDate) ? (noPrice ? noPrice + (noPrice === 1 ? " brano comprato senza prezzo" : " brani comprati senza prezzo") : "") + (noPrice && noDate ? " \u00b7 " : "") + (noDate ? noDate + (noDate === 1 ? " senza data" : " senza data") : "") + ". Aprili dalla lista per completarli." : "";
+  }
+  function setView(v) {
+    view = v === "report" ? "report" : "brani";
+    $("view-brani").hidden = view !== "brani"; $("view-report").hidden = view !== "report";
+    Array.prototype.forEach.call(document.querySelectorAll(".railbtn"), function (b) { var on = b.dataset.view === view; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    try { localStorage.setItem("crate-dj-view", view); } catch (e) {}
+    if (view === "report") renderReport(); else { lastDeckSig = ""; renderAll(); }
+  }
+  function bindReport() {
+    Array.prototype.forEach.call(document.querySelectorAll(".railbtn"), function (b) { b.onclick = function () { setView(b.dataset.view); }; });
+    $("r-from").onchange = $("r-to").onchange = renderReport;
+    function range(a, b) { $("r-from").value = a; $("r-to").value = b; renderReport(); }
+    $("r-all").onclick = function () { range("", ""); };
+    $("r-month").onclick = function () { var d = todayIso(); range(d.slice(0, 8) + "01", d.slice(0, 8) + "31"); };
+    $("r-year").onclick = function () { var y = todayIso().slice(0, 4); range(y + "-01-01", y + "-12-31"); };
+    $("r-xlsx").onclick = exportReport;
+    Array.prototype.forEach.call(document.querySelectorAll("th[data-rs]"), function (th) {
+      th.onclick = function () { var k = th.dataset.rs; if (rSort.k === k) rSort.dir = -rSort.dir; else rSort = { k: k, dir: 1 }; renderReport(); };
+    });
+    $("r-body").onclick = function (e) {
+      var tr = e.target.closest("tr[data-id]"); if (!tr) return;
+      selectedId = tr.dataset.id; mode = "view"; editId = null; setView("brani");
+    };
+    var v = "brani"; try { v = localStorage.getItem("crate-dj-view") || "brani"; } catch (e) {}
+    if (v === "report") setView("report");
+  }
   async function exportReport() {
-    var list = tracks.filter(function (t) { return t.status === "have"; });
-    if (!list.length) { toast("Nessun brano segnato come comprato"); return; }
+    var list = reportList();
+    if (!list.length) { toast("Nessun acquisto da esportare"); return; }
     if (!window.XLSX) { toast("Libreria Excel non caricata: riprova"); return; }
     try {
       var dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
       if (!dl) { toast("Esportazione non disponibile in questa vista"); return; }
-      list = list.slice().sort(function (a, b) { return (a.paidAt || "9999").localeCompare(b.paidAt || "9999") || (a.artist || "").localeCompare(b.artist || ""); });
       var aoa = [["Data", "Artista", "Brano", "Prezzo (€)"]], total = 0;
       list.forEach(function (t) {
         var d = null, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.paidAt || "");
@@ -1282,7 +1392,7 @@ window.claude = { use: async function (name) {
     };
     $("btn-export").onclick = exportCsv;
     $("btn-xlsx").onclick = exportXlsx;
-    $("btn-report").onclick = exportReport;
+    bindReport();
     $("btn-backup").onclick = saveBackup;
     $("btn-restore").onclick = function () { $("in-backup").click(); };
     $("btn-covers").onclick = findMissingCovers;
