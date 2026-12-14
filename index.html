@@ -100,6 +100,10 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pill { font: 500 11px var(--f-mono); padding: 2px 7px; border-radius: 99px; border: 1px solid currentColor; }
 .button.pill, button.pill { background: none; cursor: pointer; }
 button.pill:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.buybox { display: grid; gap: 6px; }
+.buybox label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); flex: 1 1 110px; }
+.buybox input { width: 100%; }
+.buybox .row { align-items: end; }
 .pill.want { color: var(--want); }
 .pill.have { color: var(--have); }
 .star { background: none; border: 0; padding: 0 6px; font-size: 19px; line-height: 1; cursor: pointer; }
@@ -197,6 +201,7 @@ form textarea { resize: vertical; min-height: 56px; }
     <input id="in-csv" type="file" accept=".csv,.xlsx,.xls,text/csv,text/plain" hidden>
     <button id="btn-export" type="button">Esporta CSV</button>
     <button id="btn-xlsx" type="button">Esporta Excel</button>
+    <button id="btn-report" type="button" title="Excel con data, artista, brano, prezzo e totale speso dei brani comprati">Report acquisti</button>
     <button id="btn-theme" type="button" aria-label="Tema"></button>
     <button id="btn-delmode" type="button">Seleziona…</button>
   </header>
@@ -337,6 +342,25 @@ window.claude = { use: async function (name) {
   /* ---------- storage: db se disponibile, altrimenti localStorage ---------- */
   function lsLoad() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch (e) { return []; } }
   function lsSave() { try { localStorage.setItem(LS_KEY, JSON.stringify(tracks)); } catch (e) { toast("Spazio del browser pieno: esporta i dati e togli qualche copertina"); } }
+  function todayIso() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function fmtDate(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
+  function parseDate(v) {
+    v = String(v || "").trim(); var m;
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v))) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
+    if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(v))) { var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2); }
+    return "";
+  }
+  function parsePrice(v) { var x = parseFloat(String(v == null ? "" : v).replace(/[^0-9,.\-]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", ".")); return isNaN(x) || x < 0 ? null : Math.round(x * 100) / 100; }
+  function eur(n) { return (n || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" }); }
+  function spentOf(list) { return list.reduce(function (a, t) { return a + (t.status === "have" && typeof t.price === "number" ? t.price : 0); }, 0); }
+  var focusBuy = null;
+  function toggleStatus(t) {
+    var n = Object.assign({}, t);
+    if (t.status === "have") n.status = "want";
+    else { n.status = "have"; if (!n.paidAt) n.paidAt = todayIso(); focusBuy = t.id; }
+    selectedId = t.id; mode = "view"; editId = null; lastDeckSig = "";
+    return saveTrack(n);
+  }
   function saveTrack(t) {
     var i = tracks.findIndex(function (x) { return x.id === t.id; });
     if (dbCol) {
@@ -469,7 +493,7 @@ window.claude = { use: async function (name) {
     } else empty.hidden = true;
     renderBulk(list);
     var want = tracks.filter(function (t) { return t.status !== "have"; }).length;
-    $("counts").innerHTML = tracks.length ? "<b>" + tracks.length + "</b> brani nel database" + (list.length !== tracks.length ? " · <b>" + list.length + "</b> " + (activePl && plOf(activePl) ? "in «" + esc(plOf(activePl).name) + "»" : statusTab && !activePl ? "in «" + (statusTab === "have" ? "Comprati" : "Da comprare") + "»" : "con i filtri") : "") + " · <b>" + want + "</b> da comprare · <b>" + (tracks.length - want) + "</b> comprati" : "";
+    $("counts").innerHTML = tracks.length ? "<b>" + tracks.length + "</b> brani nel database" + (list.length !== tracks.length ? " · <b>" + list.length + "</b> " + (activePl && plOf(activePl) ? "in «" + esc(plOf(activePl).name) + "»" : statusTab && !activePl ? "in «" + (statusTab === "have" ? "Comprati" : "Da comprare") + "»" : "con i filtri") : "") + " · <b>" + want + "</b> da comprare · <b>" + (tracks.length - want) + "</b> comprati" + (spentOf(tracks) || tracks.some(function (t) { return typeof t.price === "number"; }) ? " · speso <b>" + eur(spentOf(tracks)) + "</b>" + (list.length !== tracks.length && spentOf(list) !== spentOf(tracks) ? " (" + eur(spentOf(list)) + " in questa vista)" : "") : "") : "";
   }
   function setDelMode(on) {
     delMode = on;
@@ -584,6 +608,7 @@ window.claude = { use: async function (name) {
       (t.genre ? '<span class="chip">' + esc(t.genre) + "</span>" : "") +
       (t.label ? '<span class="chip">' + esc(t.label) + "</span>" : "") + "</div>" +
       '<div class="row seg" role="group" aria-label="Interesse">' + ["yes", "maybe", "no"].map(function (k) { return '<button type="button" data-int="' + k + '" class="' + (interestOf(t) === k ? "on" : "") + '"><span class="star-i ' + k + '">★</span> ' + INTEREST[k].l + "</button>"; }).join("") + "</div>" +
+      (t.status === "have" ? '<div class="buybox"><div class="note">Acquisto</div><div class="row"><label>Data<input type="date" id="pu-date" value="' + esc(t.paidAt || "") + '"></label><label>Prezzo (\u20ac)<input id="pu-price" inputmode="decimal" placeholder="0,00" value="' + (typeof t.price === "number" ? String(t.price).replace(".", ",") : "") + '"></label><button type="button" id="pu-save" class="primary">Salva</button></div></div>' : "") +
       (playlists.length ? '<div class="plseg"><div class="note">Playlist</div><div class="row seg">' + playlists.map(function (p) { return '<button type="button" data-pl="' + esc(p.id) + '" class="' + (p.ids.indexOf(t.id) >= 0 ? "on" : "") + '">' + (p.ids.indexOf(t.id) >= 0 ? "\u2713 " : "+ ") + esc(p.name) + "</button>"; }).join("") + "</div></div>" : "") +
       (t.notes ? '<div class="note">' + linkify(t.notes) + "</div>" : "") +
       playerHtml(t) +
@@ -594,7 +619,19 @@ window.claude = { use: async function (name) {
       (buy ? '<a class="btn primary" href="' + esc(buy) + '" target="_blank" rel="noopener noreferrer">Vai allo store ↗</a>' : "") + "</div>" +
       '<div class="row"><button id="btn-cover" type="button">' + (t.cover || t.coverUrl ? "Cambia copertina" : "Aggiungi copertina") + '</button><button id="btn-cover-url" type="button">Da link\u2026</button><button id="btn-cover-find" type="button">Cerca online</button>' + (t.cover || t.coverUrl ? '<button id="btn-cover-del" type="button" class="ghost">Rimuovi copertina</button>' : "") + '</div><div class="row"><button id="btn-status">' + (t.status === "have" ? "Segna da comprare" : "Segna comprato") + '</button><button id="btn-edit">Modifica</button><button id="btn-del" class="danger">Elimina</button></div>' +
       noteBlock();
-    $("btn-status").onclick = function () { saveTrack(Object.assign({}, t, { status: t.status === "have" ? "want" : "have" })); };
+    $("btn-status").onclick = function () { toggleStatus(t); };
+    var pus = $("pu-save");
+    if (pus) {
+      var savePu = function () {
+        var pr = $("pu-price").value.trim(), n = Object.assign({}, t);
+        if (pr && parsePrice(pr) == null) { toast("Prezzo non valido"); return; }
+        n.paidAt = $("pu-date").value || ""; if (pr) n.price = parsePrice(pr); else delete n.price;
+        lastDeckSig = ""; saveTrack(n).then(function () { toast("Acquisto salvato"); });
+      };
+      pus.onclick = savePu;
+      ["pu-date", "pu-price"].forEach(function (id) { $(id).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); savePu(); } }; });
+      if (focusBuy === t.id) { focusBuy = null; setTimeout(function () { var el = $("pu-price"); if (el) el.focus(); }, 0); }
+    }
     Array.prototype.forEach.call(d.querySelectorAll("[data-int]"), function (b) { b.onclick = function () { saveTrack(Object.assign({}, t, { interest: b.dataset.int })); }; });
     $("btn-cover").onclick = function () { pickImage(function (f) { setCover(t.id, f); }); };
     $("btn-cover-url").onclick = function () {
@@ -881,6 +918,8 @@ window.claude = { use: async function (name) {
       f("buyUrl", "Link allo store", t.buyUrl, { cls: "full", attr: 'type="url" placeholder="https://…"' }) +
       f("listenUrl", "Link di ascolto", t.listenUrl, { cls: "full", attr: 'type="url" placeholder="https://…"' }) +
       '<label class="full">Stato<select id="e-status"><option value="want"' + (t.status !== "have" ? " selected" : "") + '>Da comprare</option><option value="have"' + (t.status === "have" ? " selected" : "") + ">Comprato</option></select></label>" +
+      f("paidAt", "Data acquisto", t.paidAt, { attr: 'type="date"' }) +
+      f("price", "Prezzo (\u20ac)", typeof t.price === "number" ? String(t.price).replace(".", ",") : "", { attr: 'inputmode="decimal" placeholder="0,00"' }) +
       '<label class="full">Interesse<select id="e-interest">' + ["yes", "maybe", "no"].map(function (k) { return '<option value="' + k + '"' + (interestOf(t) === k ? " selected" : "") + ">" + INTEREST[k].l + "</option>"; }).join("") + "</select></label>" +
       '<label class="full">Note<textarea id="e-notes">' + esc(t.notes || "") + "</textarea></label>" +
       '<div class="row full"><button class="primary" type="submit">Salva</button><button type="button" id="e-cancel">Annulla</button></div></form>';
@@ -895,8 +934,11 @@ window.claude = { use: async function (name) {
         id: old ? old.id : uid(), createdAt: old ? old.createdAt : Date.now(),
         title: v("title"), artist: v("artist"), year: num("year"), genre: v("genre"), bpm: num("bpm"),
         key: v("key").toUpperCase(), label: v("label"), buyUrl: v("buyUrl"), listenUrl: v("listenUrl"),
-        status: $("e-status").value, interest: $("e-interest").value, notes: v("notes")
+        status: $("e-status").value, interest: $("e-interest").value, notes: v("notes"), paidAt: $("e-paidAt").value || ""
       });
+      if (v("price") && parsePrice(v("price")) == null) { toast("Prezzo non valido"); return; }
+      if (v("price")) t.price = parsePrice(v("price")); else delete t.price;
+      if (!t.paidAt) delete t.paidAt;
       delete t.example;
       selectedId = t.id; mode = "view"; editId = null; lastDeckSig = "";
       saveTrack(t).then(function () { toast("Salvato"); renderAll(); });
@@ -906,18 +948,19 @@ window.claude = { use: async function (name) {
   }
 
   /* ---------- CSV ---------- */
-  var CSV_HEAD = ["titolo", "artista", "anno", "genere", "bpm", "tonalita", "etichetta", "stato", "interesse", "playlist", "link_acquisto", "link_ascolto", "note"];
+  var CSV_HEAD = ["titolo", "artista", "anno", "genere", "bpm", "tonalita", "etichetta", "stato", "interesse", "playlist", "link_acquisto", "link_ascolto", "note", "data_acquisto", "prezzo"];
   var CSV_MAP = {
     titolo: "title", title: "title", brano: "title", artista: "artist", artist: "artist", anno: "year", year: "year",
     genere: "genre", genre: "genre", bpm: "bpm", tonalita: "key", "tonalità": "key", key: "key",
     etichetta: "label", label: "label", stato: "status", status: "status", link_acquisto: "buyUrl", buy: "buyUrl", link_ascolto: "listenUrl", listen: "listenUrl",
-    note: "notes", notes: "notes", interesse: "interest", interest: "interest", "link acquisto": "buyUrl", "link ascolto": "listenUrl", playlist: "playlist"
+    note: "notes", notes: "notes", interesse: "interest", interest: "interest", "link acquisto": "buyUrl", "link ascolto": "listenUrl", playlist: "playlist",
+    data_acquisto: "paidAt", "data acquisto": "paidAt", data: "paidAt", prezzo: "price", "prezzo (€)": "price", price: "price"
   };
   function csvCell(v) { v = v == null ? "" : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function toCsv(list) {
     var rows = [CSV_HEAD.join(",")];
     list.forEach(function (t) {
-      rows.push([t.title, t.artist, t.year, t.genre, t.bpm, t.key, t.label, t.status === "have" ? "comprato" : "da comprare", INTEREST[interestOf(t)].l.toLowerCase(), plNamesOf(t), t.buyUrl, t.listenUrl, t.notes].map(csvCell).join(","));
+      rows.push([t.title, t.artist, t.year, t.genre, t.bpm, t.key, t.label, t.status === "have" ? "comprato" : "da comprare", INTEREST[interestOf(t)].l.toLowerCase(), plNamesOf(t), t.buyUrl, t.listenUrl, t.notes, t.paidAt ? fmtDate(t.paidAt) : "", typeof t.price === "number" ? String(t.price).replace(".", ",") : ""].map(csvCell).join(","));
     });
     return "﻿" + rows.join("\r\n");
   }
@@ -949,6 +992,8 @@ window.claude = { use: async function (name) {
         if (!k) return; var v = (r[ci] || "").trim(); if (!v) return;
         if (k === "year" || k === "bpm") { var x = parseFloat(v.replace(",", ".")); if (!isNaN(x)) t[k] = x; }
         else if (k === "status") t.status = /compr(ato|ati)|have|bought/i.test(v) ? "have" : "want";
+        else if (k === "paidAt") { var dd = parseDate(v); if (dd) t.paidAt = dd; }
+        else if (k === "price") { var pp = parsePrice(v); if (pp != null) t.price = pp; }
         else if (k === "key") t.key = v.toUpperCase();
         else if (k === "interest") t.interest = parseInterest(v);
         else if (k === "playlist") plNames = v.split(/[;|]/).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -1008,18 +1053,52 @@ window.claude = { use: async function (name) {
     try {
       var dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
       if (!dl) { toast("Esportazione non disponibile in questa vista"); return; }
-      var rows = [["Brano", "Artista", "Anno", "Genere", "BPM", "Tonalità", "Etichetta", "Interesse", "Stato", "Playlist", "Link acquisto", "Link ascolto", "Note"]];
+      var rows = [["Brano", "Artista", "Anno", "Genere", "BPM", "Tonalità", "Etichetta", "Interesse", "Stato", "Playlist", "Link acquisto", "Link ascolto", "Note", "Data acquisto", "Prezzo (€)"]];
       list.forEach(function (t) {
         rows.push([t.title || "", t.artist || "", t.year == null ? "" : t.year, t.genre || "", t.bpm == null ? "" : t.bpm, t.key || "", t.label || "",
-          INTEREST[interestOf(t)].l, t.status === "have" ? "Comprato" : "Da comprare", plNamesOf(t), t.buyUrl || "", t.listenUrl || "", t.notes || ""]);
+          INTEREST[interestOf(t)].l, t.status === "have" ? "Comprato" : "Da comprare", plNamesOf(t), t.buyUrl || "", t.listenUrl || "", t.notes || "", t.paidAt ? fmtDate(t.paidAt) : "", typeof t.price === "number" ? t.price : ""]);
       });
       var ws = XLSX.utils.aoa_to_sheet(rows);
-      ws["!cols"] = [34, 26, 7, 18, 7, 9, 20, 16, 14, 24, 40, 40, 40].map(function (w) { return { wch: w }; });
-      ws["!autofilter"] = { ref: "A1:M" + rows.length };
+      ws["!cols"] = [34, 26, 7, 18, 7, 9, 20, 16, 14, 24, 40, 40, 40, 14, 12].map(function (w) { return { wch: w }; });
+      ws["!autofilter"] = { ref: "A1:O" + rows.length };
       var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Crate");
       var buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
       await dl.save({ filename: "crate-dj.xlsx", data: buf });
       toast("Excel esportato (" + list.length + " brani)");
+    } catch (e) { if (!e || e.code !== "declined") toast("Esportazione non riuscita"); }
+  }
+
+  async function exportReport() {
+    var list = tracks.filter(function (t) { return t.status === "have"; });
+    if (!list.length) { toast("Nessun brano segnato come comprato"); return; }
+    if (!window.XLSX) { toast("Libreria Excel non caricata: riprova"); return; }
+    try {
+      var dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+      if (!dl) { toast("Esportazione non disponibile in questa vista"); return; }
+      list = list.slice().sort(function (a, b) { return (a.paidAt || "9999").localeCompare(b.paidAt || "9999") || (a.artist || "").localeCompare(b.artist || ""); });
+      var aoa = [["Data", "Artista", "Brano", "Prezzo (€)"]], total = 0;
+      list.forEach(function (t) {
+        var d = null, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.paidAt || "");
+        if (m) d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        var pr = typeof t.price === "number" ? t.price : null; if (pr != null) total += pr;
+        aoa.push([d || "", t.artist || "", t.title || "", pr == null ? "" : pr]);
+      });
+      var ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+      var n = list.length;
+      for (var i = 1; i <= n; i++) {
+        var c = ws["A" + (i + 1)]; if (c && c.t === "d") c.z = "dd/mm/yyyy";
+        var pc = ws["D" + (i + 1)]; if (pc && pc.t === "n") pc.z = '#,##0.00 "€"';
+      }
+      var tr = n + 3;
+      ws["C" + tr] = { t: "s", v: "Totale speso" };
+      ws["D" + tr] = { t: "n", f: "SUM(D2:D" + (n + 1) + ")", v: Math.round(total * 100) / 100, z: '#,##0.00 "€"' };
+      ws["!ref"] = "A1:D" + tr;
+      ws["!cols"] = [12, 28, 40, 14].map(function (w) { return { wch: w }; });
+      ws["!autofilter"] = { ref: "A1:D" + (n + 1) };
+      var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Acquisti");
+      var buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      await dl.save({ filename: "report-acquisti-" + todayIso() + ".xlsx", data: buf });
+      toast("Report esportato: " + n + " brani, totale " + eur(total));
     } catch (e) { if (!e || e.code !== "declined") toast("Esportazione non riuscita"); }
   }
 
@@ -1071,7 +1150,7 @@ window.claude = { use: async function (name) {
       }
       if (e.target.closest(".pill[data-pill]")) {
         var tp = tracks.find(function (x) { return x.id === tr.dataset.id; });
-        if (tp) saveTrack(Object.assign({}, tp, { status: tp.status === "have" ? "want" : "have" }));
+        if (tp) toggleStatus(tp);
         return;
       }
       if (e.target.closest(".star")) {
@@ -1203,6 +1282,7 @@ window.claude = { use: async function (name) {
     };
     $("btn-export").onclick = exportCsv;
     $("btn-xlsx").onclick = exportXlsx;
+    $("btn-report").onclick = exportReport;
     $("btn-backup").onclick = saveBackup;
     $("btn-restore").onclick = function () { $("in-backup").click(); };
     $("btn-covers").onclick = findMissingCovers;
