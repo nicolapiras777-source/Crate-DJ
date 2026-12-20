@@ -314,7 +314,6 @@ form textarea { resize: vertical; min-height: 56px; }
 </div>
 <div class="toast" id="toast" hidden></div>
 <datalist id="keys"></datalist>
-<datalist id="stores"></datalist>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 window.claude = { use: async function (name) {
@@ -407,7 +406,7 @@ window.claude = { use: async function (name) {
   var focusBuy = null;
   function guessStore(url) {
     var m = /^https?:\/\/(?:[^\/]*\.)?([a-z0-9\-]+)\.[a-z.]{2,}(?:[\/:?#]|$)/i.exec(String(url || "").trim()); if (!m) return "";
-    var k = m[1].toLowerCase(), known = { beatport: "Beatport", bandcamp: "Bandcamp", traxsource: "Traxsource", junodownload: "Juno Download", beatsource: "Beatsource", itunes: "iTunes", apple: "Apple Music", amazon: "Amazon", djcity: "DJcity", bleep: "Bleep", boomkat: "Boomkat", hardwax: "Hard Wax" };
+    var k = m[1].toLowerCase(), known = { qobuz: "Qobuz", beatport: "Beatport", bandcamp: "Bandcamp", traxsource: "Traxsource", junodownload: "Juno Download", beatsource: "Beatsource", itunes: "iTunes", apple: "Apple Music", amazon: "Amazon", djcity: "DJcity", bleep: "Bleep", boomkat: "Boomkat", hardwax: "Hard Wax" };
     return known[k] || "";
   }
   function toggleStatus(t) {
@@ -504,13 +503,22 @@ window.claude = { use: async function (name) {
   }
 
   /* ---------- render ---------- */
-  function renderStoreList() {
-    var el = $("stores"); if (!el) return;
-    var all = Array.from(new Set(["Beatport", "Bandcamp", "Traxsource", "Juno Download", "Beatsource", "iTunes"].concat(tracks.map(function (t) { return t.store; }).filter(Boolean))));
-    el.innerHTML = all.map(function (x) { return '<option value="' + esc(x) + '"></option>'; }).join("");
+  var BASE_STORES = ["Beatport", "Bandcamp", "Traxsource", "Juno Download", "Beatsource", "iTunes", "Qobuz"];
+  function storeList() {
+    var extra = Array.from(new Set(tracks.map(function (t) { return t.store; }).filter(Boolean))).filter(function (x) { return BASE_STORES.indexOf(x) < 0; }).sort(function (a, b) { return a.localeCompare(b, "it"); });
+    return BASE_STORES.concat(extra);
+  }
+  function storeField(id, cur) {
+    var list = storeList(); if (cur && list.indexOf(cur) < 0) list.push(cur);
+    return '<select class="store-sel" id="' + id + '-sel" data-for="' + id + '"><option value="">\u2014 nessuno \u2014</option>' +
+      list.map(function (x) { return '<option' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") +
+      '<option value="__new">+ Altro store\u2026</option></select><input id="' + id + '" maxlength="60" placeholder="Scrivi il nome dello store" hidden>';
+  }
+  function readStore(id) {
+    var sel = $(id + "-sel"); if (!sel) return "";
+    return sel.value === "__new" ? $(id).value.trim() : sel.value;
   }
   function renderFilterOptions() {
-    renderStoreList();
     var gSel = $("f-genre"), kSel = $("f-key");
     var gv = gSel.value, kv = kSel.value;
     var genres = Array.from(new Set(tracks.map(function (t) { return t.genre; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, "it"); });
@@ -670,7 +678,7 @@ window.claude = { use: async function (name) {
       (t.genre ? '<span class="chip">' + esc(t.genre) + "</span>" : "") +
       (t.label ? '<span class="chip">' + esc(t.label) + "</span>" : "") + "</div>" +
       '<div class="row seg" role="group" aria-label="Interesse">' + ["yes", "maybe", "no"].map(function (k) { return '<button type="button" data-int="' + k + '" class="' + (interestOf(t) === k ? "on" : "") + '"><span class="star-i ' + k + '">★</span> ' + INTEREST[k].l + "</button>"; }).join("") + "</div>" +
-      (t.status === "have" ? '<div class="buybox"><div class="note">Acquisto</div><div class="row"><label>Data<input type="date" id="pu-date" value="' + esc(t.paidAt || "") + '"></label><label>Prezzo (\u20ac)<input id="pu-price" inputmode="decimal" placeholder="0,00" value="' + (typeof t.price === "number" ? String(t.price).replace(".", ",") : "") + '"></label></div><div class="row"><label>Store<input id="pu-store" list="stores" placeholder="es. Beatport" maxlength="60" value="' + esc(t.store || "") + '"></label><button type="button" id="pu-save" class="primary">Salva</button></div></div>' : "") +
+      (t.status === "have" ? '<div class="buybox"><div class="note">Acquisto</div><div class="row"><label>Data<input type="date" id="pu-date" value="' + esc(t.paidAt || "") + '"></label><label>Prezzo (\u20ac)<input id="pu-price" inputmode="decimal" placeholder="0,00" value="' + (typeof t.price === "number" ? String(t.price).replace(".", ",") : "") + '"></label></div><div class="row"><label>Store' + storeField("pu-store", t.store) + '</label><button type="button" id="pu-save" class="primary">Salva</button></div></div>' : "") +
       (playlists.length ? '<div class="plseg"><div class="note">Playlist</div><div class="row seg">' + playlists.map(function (p) { return '<button type="button" data-pl="' + esc(p.id) + '" class="' + (p.ids.indexOf(t.id) >= 0 ? "on" : "") + '">' + (p.ids.indexOf(t.id) >= 0 ? "\u2713 " : "+ ") + esc(p.name) + "</button>"; }).join("") + "</div></div>" : "") +
       (t.notes ? '<div class="note">' + linkify(t.notes) + "</div>" : "") +
       playerHtml(t) +
@@ -687,7 +695,7 @@ window.claude = { use: async function (name) {
       var savePu = function () {
         var pr = $("pu-price").value.trim(), n = Object.assign({}, t);
         if (pr && parsePrice(pr) == null) { toast("Prezzo non valido"); return; }
-        n.paidAt = $("pu-date").value || ""; var sv = $("pu-store").value.trim(); if (sv) n.store = sv; else delete n.store; if (pr) n.price = parsePrice(pr); else delete n.price;
+        n.paidAt = $("pu-date").value || ""; var sv = readStore("pu-store"); if (sv) n.store = sv; else delete n.store; if (pr) n.price = parsePrice(pr); else delete n.price;
         lastDeckSig = ""; saveTrack(n).then(function () { toast("Acquisto salvato"); });
       };
       pus.onclick = savePu;
@@ -981,7 +989,7 @@ window.claude = { use: async function (name) {
       f("listenUrl", "Link di ascolto", t.listenUrl, { cls: "full", attr: 'type="url" placeholder="https://…"' }) +
       '<label class="full">Stato<select id="e-status"><option value="want"' + (t.status !== "have" ? " selected" : "") + '>Da comprare</option><option value="have"' + (t.status === "have" ? " selected" : "") + ">Comprato</option></select></label>" +
       f("paidAt", "Data acquisto", t.paidAt, { attr: 'type="date"' }) +
-      f("store", "Store di acquisto", t.store, { attr: 'list="stores" maxlength="60" placeholder="es. Beatport"' }) +
+      '<label>Store di acquisto' + storeField("e-store", t.store) + '</label>' +
       f("price", "Prezzo (\u20ac)", typeof t.price === "number" ? String(t.price).replace(".", ",") : "", { attr: 'inputmode="decimal" placeholder="0,00"' }) +
       '<label class="full">Interesse<select id="e-interest">' + ["yes", "maybe", "no"].map(function (k) { return '<option value="' + k + '"' + (interestOf(t) === k ? " selected" : "") + ">" + INTEREST[k].l + "</option>"; }).join("") + "</select></label>" +
       '<label class="full">Note<textarea id="e-notes">' + esc(t.notes || "") + "</textarea></label>" +
@@ -999,7 +1007,7 @@ window.claude = { use: async function (name) {
         key: v("key").toUpperCase(), label: v("label"), buyUrl: v("buyUrl"), listenUrl: v("listenUrl"),
         status: $("e-status").value, interest: $("e-interest").value, notes: v("notes"), paidAt: $("e-paidAt").value || ""
       });
-      if (v("store")) t.store = v("store"); else delete t.store;
+      var stv = readStore("e-store"); if (stv) t.store = stv; else delete t.store;
       if (v("price") && parsePrice(v("price")) == null) { toast("Prezzo non valido"); return; }
       if (v("price")) t.price = parsePrice(v("price")); else delete t.price;
       if (!t.paidAt) delete t.paidAt;
@@ -1182,6 +1190,11 @@ window.claude = { use: async function (name) {
     try { localStorage.setItem("crate-dj-view", view); } catch (e) {}
     if (view === "report") renderReport(); else { lastDeckSig = ""; renderAll(); }
   }
+  document.addEventListener("change", function (e) {
+    var sel = e.target; if (!sel.classList || !sel.classList.contains("store-sel")) return;
+    var inp = $(sel.dataset["for"]); if (!inp) return;
+    inp.hidden = sel.value !== "__new"; if (!inp.hidden) inp.focus();
+  });
   function bindReport() {
     Array.prototype.forEach.call(document.querySelectorAll(".railbtn"), function (b) { b.onclick = function () { setView(b.dataset.view); }; });
     $("r-from").onchange = $("r-to").onchange = $("r-store").onchange = renderReport;
