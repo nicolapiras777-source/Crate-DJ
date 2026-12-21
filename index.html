@@ -356,7 +356,7 @@ window.claude = { use: async function (name) {
   var selectedId = null;
   var mode = "view";          // view | edit
   var editId = null;          // null = nuovo
-  var sortKey = "createdAt", sortDir = "desc";
+  var sortKey = "title", sortDir = "asc";
   var mixOnly = false;
   var localAudio = {};        // id -> {url, name}  (solo finché la pagina è aperta)
   var dbCol = null;
