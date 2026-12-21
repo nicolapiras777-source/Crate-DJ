@@ -265,6 +265,11 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
   .rail .logo { display: none; }
   .rail .railbtn { flex: 1; flex-direction: row; justify-content: center; gap: 8px; padding: 9px; }
 }
+th.pl, td.pl { width: 78px; text-align: center; }
+.play { width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; line-height: 1; display: inline-grid; place-items: center; padding-left: 2px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 38%, transparent); }
+.play:hover { transform: scale(1.08); border-color: transparent; }
+.play.on { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.noplay { color: var(--muted); opacity: .6; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -396,10 +401,10 @@ window.claude = { use: async function (name) {
 (function () {
   "use strict";
   var COLS = [
-    { k: "title", l: "Brano", cls: "t" },
-    { k: "artist", l: "Artista", cls: "tx", w: 124 },
+    { k: "title", l: "Brano", cls: "t", w: 270 },
+    { k: "artist", l: "Artista", cls: "tx", w: 190 },
     { k: "year", l: "Anno", cls: "mono", w: 50 },
-    { k: "genre", l: "Genere", cls: "tx", w: 100 },
+    { k: "genre", l: "Genere", cls: "tx", w: 120 },
     { k: "bpm", l: "BPM", cls: "mono", w: 50 },
     { k: "key", l: "Key", cls: "mono", w: 50 },
     { k: "interest", l: "Interesse", cls: "c", w: 76 },
@@ -596,7 +601,14 @@ window.claude = { use: async function (name) {
     $("thead").innerHTML = '<th class="n">N.</th><th class="cv"></th><th class="chk"><input type="checkbox" id="chk-all" aria-label="Seleziona tutti i brani visibili"></th>' + COLS.map(function (c) {
       var on = sortKey === c.k;
       return '<th class="' + (c.cls || "") + '" data-k="' + c.k + '"' + (c.w ? ' style="width:' + c.w + 'px"' : "") + (on ? ' aria-sort="' + (sortDir === "asc" ? "ascending" : "descending") + '"' : "") + '>' + esc(c.l) + (on ? ' <span class="arrow">' + (sortDir === "asc" ? "▲" : "▼") + "</span>" : "") + "</th>";
-    }).join("");
+    }).join("") + '<th class="pl c">Ascolta</th>';
+  }
+  var autoplayId = null;
+  function canPlay(t) { return !!(localAudio[t.id] || embedFor(t.listenUrl)); }
+  function playCell(t) {
+    return '<td class="pl c">' + (canPlay(t)
+      ? '<button type="button" class="play' + (t.id === selectedId ? " on" : "") + '" data-play="1" title="Ascolta nel lettore" aria-label="Ascolta ' + esc(t.title || "brano") + '">\u25b6</button>'
+      : '<span class="noplay" title="Nessun link di ascolto: aggiungilo dal brano">\u2014</span>') + "</td>";
   }
   function kpiCard(icon, label, value, color, pct, sub) {
     return '<div class="kpi" style="--k:' + color + '"><div class="v">' + value + '</div><div class="ic">' + icon + '</div><div class="l">' + label + "</div>" +
@@ -627,7 +639,7 @@ window.claude = { use: async function (name) {
         '<td class="mono">' + esc(t.bpm || "") + "</td>" +
         '<td class="mono">' + esc(t.key) + "</td>" +
         '<td class="int"><button class="star ' + interestOf(t) + '" data-star="1" title="' + INTEREST[interestOf(t)].l + ' (clic per cambiare)" aria-label="Interesse: ' + INTEREST[interestOf(t)].l + '">★</button></td>' +
-        '<td class="st"><button type="button" class="pill ' + (t.status === "have" ? "have" : "want") + '" data-pill="1" title="Clic per cambiare stato">' + (STATUS[t.status] || STATUS.want) + "</button></td></tr>";
+        '<td class="st"><button type="button" class="pill ' + (t.status === "have" ? "have" : "want") + '" data-pill="1" title="Clic per cambiare stato">' + (STATUS[t.status] || STATUS.want) + "</button></td>" + playCell(t) + "</tr>";
     }).join("");
     var empty = $("empty");
     if (!tracks.length) {
@@ -762,7 +774,7 @@ window.claude = { use: async function (name) {
       (playlists.length ? '<div class="plseg"><div class="note">Playlist</div><div class="row seg">' + playlists.map(function (p) { return '<button type="button" data-pl="' + esc(p.id) + '" class="' + (p.ids.indexOf(t.id) >= 0 ? "on" : "") + '">' + (p.ids.indexOf(t.id) >= 0 ? "\u2713 " : "+ ") + esc(p.name) + "</button>"; }).join("") + "</div></div>" : "") +
       (t.notes ? '<div class="note">' + linkify(t.notes) + "</div>" : "") +
       playerHtml(t) +
-      (la ? '<audio id="player" controls preload="metadata" src="' + esc(la.url) + '"></audio><div class="note">' + esc(la.name) + "</div>"
+      (la ? '<audio id="player" controls ' + (autoplayId === t.id ? "autoplay " : "") + 'preload="metadata" src="' + esc(la.url) + '"></audio><div class="note">' + esc(la.name) + "</div>"
           : '<div class="drop" id="drop"><span>Nessuna anteprima audio collegata. Trascina qui un file audio (o un&#39;immagine per la copertina) oppure sceglilo.</span><button type="button" id="btn-attach">Collega file audio</button></div>') +
       '<div class="row">' +
       (listen ? '<a class="btn" href="' + esc(listen) + '" target="_blank" rel="noopener noreferrer">Ascolta online ↗</a>' : "") +
@@ -1036,13 +1048,14 @@ window.claude = { use: async function (name) {
   function playerHtml(t) {
     var e = embedFor(t.listenUrl); if (!e) return "";
     var allow = 'allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"';
-    if (e.kind === "audio") return '<div class="player"><audio class="embed" controls preload="none" src="' + esc(e.src) + '"></audio></div>';
+    var ap = autoplayId === t.id;
+    if (e.kind === "audio") return '<div class="player"><audio class="embed" controls ' + (ap ? "autoplay " : "") + 'preload="none" src="' + esc(e.src) + '"></audio></div>';
     if (e.kind === "yt") {
       if (location.protocol === "file:") return '<div class="player"><a class="embed yt ytthumb" href="https://www.youtube.com/watch?v=' + esc(e.id) + '" target="_blank" rel="noopener noreferrer" style="background-image:url(https://i.ytimg.com/vi/' + esc(e.id) + '/hqdefault.jpg)"><span>\u25b6 Apri su YouTube</span></a>' +
         '<div class="note">Aperta come file, la pagina non può incorporare YouTube. Per il lettore qui accanto serve aprirla da un indirizzo web (vedi le istruzioni).</div></div>';
-      return '<div class="player"><iframe class="embed yt" src="' + esc(e.src) + '" title="Anteprima video" ' + allow + ' loading="lazy"></iframe></div>';
+      return '<div class="player"><iframe class="embed yt" src="' + esc(e.src + (ap ? "&autoplay=1" : "")) + '" title="Anteprima video" ' + allow + ' loading="lazy"></iframe></div>';
     }
-    return '<div class="player"><iframe class="embed" style="height:' + e.h + 'px" src="' + esc(e.src) + '" title="Anteprima brano" ' + allow + ' loading="lazy"></iframe></div>';
+    return '<div class="player"><iframe class="embed" style="height:' + e.h + 'px" src="' + esc(ap ? e.src.replace("auto_play=false", "auto_play=true") : e.src) + '" title="Anteprima brano" ' + allow + ' loading="lazy"></iframe></div>';
   }
   function pickImage(cb) {
     var i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
@@ -1376,6 +1389,12 @@ window.claude = { use: async function (name) {
       if (e.target.closest("td.chk")) {
         var cid = tr.dataset.id; if (checked.has(cid)) checked.delete(cid); else checked.add(cid);
         bulkArm = false; renderTable(); return;
+      }
+      if (e.target.closest(".play[data-play]")) {
+        selectedId = tr.dataset.id; mode = "view"; editId = null; autoplayId = selectedId; lastDeckSig = "";
+        renderTable(); renderDeck(true); autoplayId = null;
+        if (window.matchMedia("(max-width: 860px)").matches) $("deck").scrollIntoView({ block: "nearest" });
+        return;
       }
       if (e.target.closest(".pill[data-pill]")) {
         var tp = tracks.find(function (x) { return x.id === tr.dataset.id; });
