@@ -350,7 +350,7 @@ th.pl, td.pl { width: 78px; text-align: center; }
     <span><b>Copia di sicurezza</b> di brani, copertine, playlist e stelle:</span>
     <button id="btn-backup" type="button">Salva backup</button>
     <button id="btn-restore" type="button">Ripristina da backup</button>
-    <button id="btn-covers" type="button" title="Cerca online le copertine dei brani che non ne hanno">Cerca copertine mancanti</button>
+    <button id="btn-covers" type="button" title="Cerca online copertina, anno, genere, link di ascolto e di acquisto dei brani che non li hanno. Non cambia mai quello che hai già scritto.">Compila dati mancanti</button>
     <input id="in-backup" type="file" accept=".json,application/json" hidden>
     <span id="bk-last"></span>
   </div>
@@ -827,9 +827,10 @@ window.claude = { use: async function (name) {
       (la ? '<audio id="player" controls ' + (autoplayId === t.id ? "autoplay " : "") + 'preload="metadata" src="' + esc(la.url) + '"></audio><div class="note">' + esc(la.name) + "</div>"
           : '<div class="drop" id="drop"><span>Nessuna anteprima audio collegata. Trascina qui un file audio (o un&#39;immagine per la copertina) oppure sceglilo.</span><button type="button" id="btn-attach">Collega file audio</button></div>') +
       '<div class="row">' +
+      '<div class="plseg"><div class="note">Cerca altrove</div><div class="row seg">' + searchLinks(t) + "</div></div>" +
       (listen ? '<a class="btn" href="' + esc(listen) + '" target="_blank" rel="noopener noreferrer">Ascolta online ↗</a>' : "") +
       (buy ? '<a class="btn primary" href="' + esc(buy) + '" target="_blank" rel="noopener noreferrer">Vai allo store ↗</a>' : "") + "</div>" +
-      '<div class="row"><button id="btn-cover" type="button">' + (t.cover || t.coverUrl ? "Cambia copertina" : "Aggiungi copertina") + '</button><button id="btn-cover-url" type="button">Da link\u2026</button><button id="btn-cover-find" type="button">Cerca online</button>' + (t.cover || t.coverUrl ? '<button id="btn-cover-del" type="button" class="ghost">Rimuovi copertina</button>' : "") + '</div><div class="row"><button id="btn-status">' + (t.status === "have" ? "Segna da comprare" : "Segna comprato") + '</button><button id="btn-edit">Modifica</button><button id="btn-del" class="danger">Elimina</button></div>' +
+      '<div class="row"><button id="btn-cover" type="button">' + (t.cover || t.coverUrl ? "Cambia copertina" : "Aggiungi copertina") + '</button><button id="btn-cover-url" type="button">Da link\u2026</button><button id="btn-cover-find" type="button" title="Cerca online copertina, anno, genere e link, compilando solo i campi vuoti">Compila dati</button>' + (t.cover || t.coverUrl ? '<button id="btn-cover-del" type="button" class="ghost">Rimuovi copertina</button>' : "") + '</div><div class="row"><button id="btn-status">' + (t.status === "have" ? "Segna da comprare" : "Segna comprato") + '</button><button id="btn-edit">Modifica</button><button id="btn-del" class="danger">Elimina</button></div>' +
       noteBlock();
     bindPlayer();
     $("btn-status").onclick = function () { toggleStatus(t); };
@@ -1043,39 +1044,77 @@ window.claude = { use: async function (name) {
     return good || (strict ? null : withArt[0] || null);
   }
   var coverBatch = { running: false, stop: false };
+  function searchLinks(t) {
+    var q = encodeURIComponent([t.artist, t.title].filter(Boolean).join(" "));
+    return [["Beatport", "https://www.beatport.com/search?q=" + q], ["Traxsource", "https://www.traxsource.com/search?term=" + q], ["Bandcamp", "https://bandcamp.com/search?q=" + q], ["YouTube", "https://www.youtube.com/results?search_query=" + q]]
+      .map(function (x) { return '<a class="btn" href="' + x[1] + '" target="_blank" rel="noopener noreferrer">' + x[0] + " \u2197</a>"; }).join("");
+  }
+  function missingOf(t) {
+    var m = [];
+    if (!t.cover && !t.coverUrl) m.push("cover");
+    if (!t.year) m.push("year");
+    if (!t.genre) m.push("genre");
+    if (!t.listenUrl) m.push("listen");
+    if (!t.buyUrl) m.push("buy");
+    return m;
+  }
+  function itunesUrl(t, limit) { return "https://itunes.apple.com/search?media=music&entity=song&limit=" + limit + "&term=" + encodeURIComponent([t.artist, t.title].filter(Boolean).join(" ")); }
+  /* Compila solo i campi vuoti con i dati del risultato; non sovrascrive mai niente. Ritorna i campi riempiti. */
+  async function fillFromHit(id, hit, quiet) {
+    var t = tracks.find(function (x) { return x.id === id; }); if (!t || !hit) return [];
+    var patch = {}, got = [];
+    if (!t.year && hit.releaseDate) { var y = new Date(hit.releaseDate).getUTCFullYear(); if (y > 1900 && y < 2100) { patch.year = y; got.push("anno"); } }
+    if (!t.genre && hit.primaryGenreName) { patch.genre = hit.primaryGenreName; got.push("genere"); }
+    if (!t.listenUrl && hit.previewUrl && safeUrl(hit.previewUrl)) { patch.listenUrl = hit.previewUrl; got.push("link ascolto"); }
+    if (!t.buyUrl && hit.trackViewUrl && safeUrl(hit.trackViewUrl)) { patch.buyUrl = hit.trackViewUrl.replace(/([?&])uo=\d+&?/, "$1").replace(/[?&]$/, ""); got.push("link acquisto"); }
+    if (Object.keys(patch).length) await saveTrack(Object.assign({}, t, patch));
+    if (!t.cover && !t.coverUrl && hit.artworkUrl100) { await setCoverUrl(id, hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."), true); got.push("copertina"); }
+    return got;
+  }
+  var coverBatch = { running: false, stop: false };
   async function findMissingCovers() {
     if (coverBatch.running) { coverBatch.stop = true; return; }
-    var todo = tracks.filter(function (t) { return !t.cover && !t.coverUrl && String(t.title || "").trim(); });
-    if (!todo.length) { toast("Tutti i brani hanno già una copertina"); return; }
+    var todo = tracks.filter(function (t) { return String(t.title || "").trim() && missingOf(t).length; });
+    if (!todo.length) { toast("Tutti i brani hanno già i dati principali"); return; }
     coverBatch.running = true; coverBatch.stop = false;
-    var btn = $("btn-covers"), found = 0, done = 0, failed = false;
+    var btn = $("btn-covers"), tot = { copertina: 0, anno: 0, genere: 0, "link ascolto": 0, "link acquisto": 0 }, hits = 0, done = 0, failed = false;
     for (var i = 0; i < todo.length && !coverBatch.stop; i++) {
       btn.textContent = "Interrompi (" + (i + 1) + "/" + todo.length + ")";
       var t = todo[i];
       try {
-        var r = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent([t.artist, t.title].filter(Boolean).join(" ")));
+        var r = await fetch(itunesUrl(t, 8));
         if (!r.ok) { toast("Troppe richieste: riprova tra qualche minuto"); failed = true; break; }
         var j = await r.json();
         var hit = pickArtwork(j.results, t, true);
-        if (hit) { await setCoverUrl(t.id, hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."), true); found++; }
+        if (hit) { var got = await fillFromHit(t.id, hit, true); if (got.length) hits++; got.forEach(function (g) { tot[g]++; }); }
       } catch (e) { toast("Ricerca interrotta: serve la connessione a internet"); failed = true; break; }
       done++;
       await new Promise(function (res) { setTimeout(res, 3200); });
     }
-    coverBatch.running = false; btn.textContent = "Cerca copertine mancanti";
-    if (!failed) toast(found + " copertine trovate su " + done + " brani cercati" + (coverBatch.stop ? " (interrotto)" : "") + ". I brani non trovati restano senza.");
+    coverBatch.running = false; btn.textContent = "Compila dati mancanti";
+    if (!failed) {
+      var parts = Object.keys(tot).filter(function (k) { return tot[k]; }).map(function (k) { return tot[k] + " " + (k === "copertina" ? (tot[k] === 1 ? "copertina" : "copertine") : k === "anno" ? (tot[k] === 1 ? "anno" : "anni") : k === "genere" ? (tot[k] === 1 ? "genere" : "generi") : k); });
+      toast((parts.length ? "Compilati: " + parts.join(", ") + " (" + hits + " brani su " + done + " cercati)" : "Nessun dato trovato su " + done + " brani cercati") + (coverBatch.stop ? " \u2014 interrotto" : "") + ".");
+    }
   }
   async function searchCover(id) {
     var t = tracks.find(function (x) { return x.id === id; }); if (!t) return;
     var q = [t.artist, t.title].filter(Boolean).join(" ");
     if (!q) { toast("Serve almeno il titolo del brano"); return; }
-    toast("Cerco la copertina\u2026");
+    toast("Cerco online\u2026");
     try {
-      var r = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=5&term=" + encodeURIComponent(q));
+      var r = await fetch(itunesUrl(t, 5));
       var j = await r.json();
-      var hit = pickArtwork(j.results, t, false);
-      if (!hit) { toast("Nessuna copertina trovata"); return; }
-      await setCoverUrl(id, hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."));
+      var hit = pickArtwork(j.results, t, true);
+      if (hit) {
+        var got = await fillFromHit(id, hit, true);
+        toast(got.length ? "Compilati: " + got.join(", ") : "Nessun dato nuovo da aggiungere");
+        return;
+      }
+      var loose = pickArtwork(j.results, t, false);
+      if (!loose || t.cover || t.coverUrl) { toast("Nessun risultato sicuro trovato"); return; }
+      await setCoverUrl(id, loose.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."));
+      toast("Solo copertina trovata: controlla che sia giusta");
     } catch (e) { toast("Ricerca non riuscita: serve la connessione a internet"); }
   }
   /* ---------- lettore: YouTube, SoundCloud, Spotify, Apple Music, mp3 diretti ---------- */
