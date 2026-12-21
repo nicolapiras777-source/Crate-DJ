@@ -268,6 +268,7 @@ tbody tr.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 th.pl, td.pl { width: 78px; text-align: center; }
 .play { width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; line-height: 1; display: inline-grid; place-items: center; padding-left: 2px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 38%, transparent); }
 .play:hover { transform: scale(1.08); border-color: transparent; }
+.play.playing { background: var(--ink); color: var(--bg); box-shadow: none; }
 .play.on { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .noplay { color: var(--muted); opacity: .6; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -603,11 +604,60 @@ window.claude = { use: async function (name) {
       return '<th class="' + (c.cls || "") + '" data-k="' + c.k + '"' + (c.w ? ' style="width:' + c.w + 'px"' : "") + (on ? ' aria-sort="' + (sortDir === "asc" ? "ascending" : "descending") + '"' : "") + '>' + esc(c.l) + (on ? ' <span class="arrow">' + (sortDir === "asc" ? "▲" : "▼") + "</span>" : "") + "</th>";
     }).join("") + '<th class="pl c">Ascolta</th>';
   }
-  var autoplayId = null;
+  var autoplayId = null, playingId = null;
+  function deckPlayer() { var d = $("deck"); return { a: d.querySelector("audio"), f: d.querySelector("iframe.embed") }; }
+  function ctl(action) {
+    var pl = deckPlayer();
+    if (pl.a) { if (action === "play") { var pr = pl.a.play(); if (pr && pr.catch) pr.catch(function () {}); } else pl.a.pause(); return true; }
+    if (pl.f && pl.f.contentWindow) {
+      var src = pl.f.getAttribute("src") || "";
+      if (/youtube\.com/.test(src)) { pl.f.contentWindow.postMessage(JSON.stringify({ event: "command", func: action === "play" ? "playVideo" : "pauseVideo", args: [] }), "*"); return true; }
+      if (/soundcloud\.com/.test(src)) { pl.f.contentWindow.postMessage(JSON.stringify({ method: action }), "*"); return true; }
+    }
+    return false;
+  }
+  function updatePlayButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll("#tbody .play"), function (b) {
+      var tr = b.closest("tr"), on = !!tr && tr.dataset.id === playingId;
+      b.textContent = on ? "\u23f8" : "\u25b6"; b.classList.toggle("playing", on);
+      b.title = on ? "Metti in pausa" : "Ascolta nel lettore";
+    });
+  }
+  function bindPlayer() {
+    playingId = null;
+    var pl = deckPlayer(), t = selTrack(); if (!t) return;
+    if (pl.a) {
+      pl.a.addEventListener("play", function () { playingId = t.id; updatePlayButtons(); });
+      pl.a.addEventListener("pause", function () { playingId = null; updatePlayButtons(); });
+      pl.a.addEventListener("ended", function () { playingId = null; updatePlayButtons(); });
+    } else if (pl.f) {
+      var src = pl.f.getAttribute("src") || "";
+      pl.f.addEventListener("load", function () {
+        try {
+          if (/youtube\.com/.test(src)) pl.f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+          else if (/soundcloud\.com/.test(src)) ["play", "pause", "finish"].forEach(function (m) { pl.f.contentWindow.postMessage(JSON.stringify({ method: "addEventListener", value: m }), "*"); });
+        } catch (e) {}
+      });
+      if (autoplayId === t.id && /(youtube|soundcloud)\.com/.test(src)) playingId = t.id;
+    }
+    updatePlayButtons();
+  }
+  window.addEventListener("message", function (e) {
+    var d = e.data; if (typeof d === "string") { try { d = JSON.parse(d); } catch (x) { return; } }
+    if (!d || typeof d !== "object" || !selectedId) return;
+    if (/youtube\.com$/.test(e.origin)) {
+      var st = d.event === "onStateChange" ? d.info : d.event === "infoDelivery" && d.info && d.info.playerState != null ? d.info.playerState : null;
+      if (st === 1 || st === 3) playingId = selectedId; else if (st === 2 || st === 0 || st === 5) playingId = null; else return;
+      updatePlayButtons();
+    } else if (/soundcloud\.com$/.test(e.origin)) {
+      if (d.method === "play") playingId = selectedId; else if (d.method === "pause" || d.method === "finish") playingId = null; else return;
+      updatePlayButtons();
+    }
+  });
   function canPlay(t) { return !!(localAudio[t.id] || embedFor(t.listenUrl)); }
   function playCell(t) {
     return '<td class="pl c">' + (canPlay(t)
-      ? '<button type="button" class="play' + (t.id === selectedId ? " on" : "") + '" data-play="1" title="Ascolta nel lettore" aria-label="Ascolta ' + esc(t.title || "brano") + '">\u25b6</button>'
+      ? '<button type="button" class="play' + (t.id === selectedId ? " on" : "") + (t.id === playingId ? " playing" : "") + '" data-play="1" title="' + (t.id === playingId ? "Metti in pausa" : "Ascolta nel lettore") + '" aria-label="Ascolta o metti in pausa ' + esc(t.title || "brano") + '">' + (t.id === playingId ? "\u23f8" : "\u25b6") + "</button>"
       : '<span class="noplay" title="Nessun link di ascolto: aggiungilo dal brano">\u2014</span>') + "</td>";
   }
   function kpiCard(icon, label, value, color, pct, sub) {
@@ -781,6 +831,7 @@ window.claude = { use: async function (name) {
       (buy ? '<a class="btn primary" href="' + esc(buy) + '" target="_blank" rel="noopener noreferrer">Vai allo store ↗</a>' : "") + "</div>" +
       '<div class="row"><button id="btn-cover" type="button">' + (t.cover || t.coverUrl ? "Cambia copertina" : "Aggiungi copertina") + '</button><button id="btn-cover-url" type="button">Da link\u2026</button><button id="btn-cover-find" type="button">Cerca online</button>' + (t.cover || t.coverUrl ? '<button id="btn-cover-del" type="button" class="ghost">Rimuovi copertina</button>' : "") + '</div><div class="row"><button id="btn-status">' + (t.status === "have" ? "Segna da comprare" : "Segna comprato") + '</button><button id="btn-edit">Modifica</button><button id="btn-del" class="danger">Elimina</button></div>' +
       noteBlock();
+    bindPlayer();
     $("btn-status").onclick = function () { toggleStatus(t); };
     var pus = $("pu-save");
     if (pus) {
@@ -1036,7 +1087,7 @@ window.claude = { use: async function (name) {
       id = x.searchParams.get("v");
       if (!id && (m = /^\/(embed|shorts|live)\/([\w-]{6,})/.exec(p))) id = m[2];
     }
-    if (id && /^[\w-]{6,20}$/.test(id)) return { kind: "yt", id: id, src: "https://www.youtube.com/embed/" + id + "?rel=0" };
+    if (id && /^[\w-]{6,20}$/.test(id)) return { kind: "yt", id: id, src: "https://www.youtube.com/embed/" + id + "?rel=0&enablejsapi=1" };
     if (h === "soundcloud.com" || h === "on.soundcloud.com")
       return { kind: "frame", h: /\/sets\//.test(p) ? 300 : 166, src: "https://w.soundcloud.com/player/?url=" + encodeURIComponent(url) + "&auto_play=false&hide_related=true&show_comments=false&visual=false" };
     if (h === "open.spotify.com" && (m = /^\/(?:intl-[a-z]+\/)?(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/.exec(p)))
@@ -1391,7 +1442,14 @@ window.claude = { use: async function (name) {
         bulkArm = false; renderTable(); return;
       }
       if (e.target.closest(".play[data-play]")) {
-        selectedId = tr.dataset.id; mode = "view"; editId = null; autoplayId = selectedId; lastDeckSig = "";
+        var pid = tr.dataset.id;
+        if (pid === selectedId && mode === "view" && (deckPlayer().a || deckPlayer().f)) {
+          if (playingId === pid) { if (ctl("pause")) { if (!deckPlayer().a) { playingId = null; updatePlayButtons(); } } }
+          else if (ctl("play")) { if (!deckPlayer().a) { playingId = pid; updatePlayButtons(); } }
+          else toast("Con questo servizio usa il tasto play del lettore qui a destra");
+          return;
+        }
+        selectedId = pid; mode = "view"; editId = null; autoplayId = selectedId; lastDeckSig = "";
         renderTable(); renderDeck(true); autoplayId = null;
         if (window.matchMedia("(max-width: 860px)").matches) $("deck").scrollIntoView({ block: "nearest" });
         return;
