@@ -6,39 +6,44 @@
 <style>html{color-scheme:light}body{margin:0}img{max-width:100%}</style>
 <script>try{var __t=localStorage.getItem("crate-dj-theme");if(__t==="light"||__t==="dark")document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
 <title>Crate DJ</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: toolbar of filters on top, crate table left, sticky deck/player panel right. */
 :root {
-  --bg: #eceef2;
-  --surface: #f8f9fb;
-  --ink: #15181f;
-  --muted: #5b6270;
-  --line: #d5d9e1;
-  --accent: #3340e0;
+  --bg: #ecebf5;
+  --surface: #ffffff;
+  --surface2: #f2f1fa;
+  --ink: #1e1c33;
+  --muted: #7b7996;
+  --line: #ebe9f5;
+  --accent: #6c5ce0;
   --accent-ink: #ffffff;
-  --want: #9a4a06;
-  --have: #17703a;
-  --danger: #b4231f;
-  --f-display: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --f-body: "IBM Plex Sans", system-ui, sans-serif;
-  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --side: #6c5ce0;
+  --shadow: 0 8px 30px rgba(60, 50, 120, .08);
+  --want: #b25f0a;
+  --have: #12805a;
+  --danger: #cf3a35;
+  --yes: #1a9b4b; --maybe: #d69a00; --no: #d6322d;
+  --f-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --f-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --f-mono: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1218; --surface: #171b24; --ink: #e8eaf0; --muted: #9199aa; --line: #2a303d;
-    --accent: #8c98ff; --accent-ink: #0f1218; --want: #f5b04a; --have: #5fd38d; --danger: #ff8a84;
+    --bg: #14151c; --surface: #252836; --surface2: #30344a; --ink: #f3f3fa; --muted: #8d90aa; --line: #323650;
+    --accent: #8f80f5; --accent-ink: #ffffff; --side: #6f5bd9; --shadow: 0 10px 34px rgba(0, 0, 0, .35);
+    --want: #f5b04a; --have: #4fd9a0; --danger: #ff7a74;
+    --yes: #4fd484; --maybe: #f7c948; --no: #ff6b66;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f1218; --surface: #171b24; --ink: #e8eaf0; --muted: #9199aa; --line: #2a303d;
-  --accent: #8c98ff; --accent-ink: #0f1218; --want: #f5b04a; --have: #5fd38d; --danger: #ff8a84;
+  --bg: #14151c; --surface: #252836; --surface2: #30344a; --ink: #f3f3fa; --muted: #8d90aa; --line: #323650;
+  --accent: #8f80f5; --accent-ink: #ffffff; --side: #6f5bd9; --shadow: 0 10px 34px rgba(0, 0, 0, .35);
+  --want: #f5b04a; --have: #4fd9a0; --danger: #ff7a74;
+  --yes: #4fd484; --maybe: #f7c948; --no: #ff6b66;
   color-scheme: dark;
 }
-:root { --yes: #1a9b4b; --maybe: #d69a00; --no: #d6322d; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --yes: #4fd484; --maybe: #f7c948; --no: #ff6b66; } }
-:root[data-theme="dark"] { --yes: #4fd484; --maybe: #f7c948; --no: #ff6b66; }
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 body {
@@ -204,6 +209,62 @@ form textarea { resize: vertical; min-height: 56px; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   form { grid-template-columns: 1fr; }
 }
+/* ---- Grafica: pannelli arrotondati, viola, barra laterale piena ---- */
+body { font-variant-numeric: tabular-nums; }
+h1 { font: 800 30px/1.1 var(--f-display); letter-spacing: -.01em; text-transform: none; }
+.counts { font-size: 12.5px; }
+.counts b { font-size: 14px; font-weight: 700; }
+label { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+th { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 600; }
+.deck h2 { font: 800 22px/1.15 var(--f-display); text-transform: none; letter-spacing: -.01em; }
+.empty strong { font: 800 20px var(--f-display); text-transform: none; letter-spacing: 0; }
+button, a.btn { background: var(--surface); border: 1px solid transparent; border-radius: 12px; padding: 8px 14px; font-weight: 500; box-shadow: var(--shadow); }
+button:hover, a.btn:hover { border-color: var(--accent); }
+button.primary, a.btn.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent); }
+button.ghost { background: transparent; box-shadow: none; }
+button.danger { color: var(--danger); }
+input, select, textarea { background: var(--surface2); border: 1px solid transparent; border-radius: 12px; padding: 9px 12px; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; }
+.filters, .rbar, .tablebox, .deck { background: var(--surface); border: 0; border-radius: 20px; box-shadow: var(--shadow); }
+.filters, .rbar { padding: 16px 18px; }
+.deck { padding: 20px; gap: 14px; }
+th { background: var(--surface); }
+th, td { border-bottom: 1px solid var(--line); padding-block: 8px; }
+tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+tbody tr.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.cov { border-radius: 14px; }
+.pill { border-color: transparent; background: color-mix(in srgb, currentColor 15%, transparent); padding: 3px 11px; font: 600 11.5px var(--f-body); }
+.chip { background: var(--surface2); border-color: transparent; border-radius: 10px; font: 600 12px var(--f-body); }
+.chip.big { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pltab { background: var(--surface); border-color: transparent; box-shadow: var(--shadow); padding: 6px 14px; }
+.pltab.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.pltab.on .n { color: color-mix(in srgb, var(--accent-ink) 75%, transparent); }
+.pltab.add { background: transparent; box-shadow: none; border: 1px dashed var(--muted); }
+.seg button { box-shadow: none; background: var(--surface2); }
+.seg button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+.embed { border-radius: 16px; }
+.drop { border-radius: 14px; }
+.toast { border-radius: 14px; }
+.rtable tfoot td { border-top: 2px solid var(--line); }
+.rail { width: 78px; height: calc(100vh - 40px); padding: 18px 10px; gap: 8px; align-items: stretch; background: var(--side); border: 0; border-radius: 26px; box-shadow: var(--shadow); }
+.rail .logo { width: 46px; height: 46px; margin: 0 auto 16px; border-radius: 50%; background: #fff; color: var(--side); display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+.rail .railbtn { background: transparent; box-shadow: none; color: rgba(255, 255, 255, .72); border: 0; border-radius: 16px; padding: 11px 2px 9px; font-weight: 500; }
+.rail .railbtn:hover { background: rgba(255, 255, 255, .13); color: #fff; }
+.rail .railbtn.on { background: rgba(255, 255, 255, .22); color: #fff; font-weight: 700; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi { background: var(--surface); border-radius: 20px; box-shadow: var(--shadow); padding: 16px 18px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; min-width: 0; }
+.kpi .v { font: 800 26px/1.1 var(--f-display); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.kpi .l { color: var(--muted); font-size: 12.5px; grid-column: 1; }
+.kpi .ic { grid-column: 2; grid-row: 1 / span 2; width: 42px; height: 42px; border-radius: 13px; background: var(--surface2); display: grid; place-items: center; font-size: 19px; font-weight: 700; color: var(--k, var(--accent)); }
+.kpi .bar { grid-column: 1 / -1; margin-top: 10px; height: 6px; border-radius: 99px; background: var(--surface2); overflow: hidden; }
+.kpi .bar i { display: block; height: 100%; border-radius: 99px; background: var(--k, var(--accent)); }
+.kpi .p { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: 4px; }
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .rail { position: static; width: 100%; height: auto; padding: 6px; flex-direction: row; border-radius: 18px; }
+  .rail .logo { display: none; }
+  .rail .railbtn { flex: 1; flex-direction: row; justify-content: center; gap: 8px; padding: 9px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -211,6 +272,7 @@ form textarea { resize: vertical; min-height: 56px; }
 
 <div class="shell">
 <nav class="rail" aria-label="Sezioni">
+  <div class="logo" aria-hidden="true">&#9834;</div>
   <button type="button" class="railbtn on" data-view="brani" title="Il database dei brani"><span class="ic">&#9834;</span>Brani</button>
   <button type="button" class="railbtn" data-view="report" title="Report degli acquisti"><span class="ic">&#8364;</span>Report</button>
 </nav>
@@ -229,6 +291,7 @@ form textarea { resize: vertical; min-height: 56px; }
     <button id="btn-theme" type="button" aria-label="Tema"></button>
     <button id="btn-delmode" type="button">Seleziona…</button>
   </header>
+  <section class="kpis" id="kpis" aria-label="Riepilogo"></section>
 
   <section class="filters" aria-label="Filtri">
     <label class="q">Cerca
@@ -292,6 +355,7 @@ form textarea { resize: vertical; min-height: 56px; }
     <span class="spacer"></span>
     <button id="r-xlsx" type="button" class="primary">Scarica Excel</button>
   </header>
+  <section class="kpis" id="r-kpis" aria-label="Riepilogo acquisti"></section>
   <div class="rbar">
     <label>Dal<input type="date" id="r-from"></label>
     <label>Al<input type="date" id="r-to"></label>
@@ -534,6 +598,21 @@ window.claude = { use: async function (name) {
       return '<th class="' + (c.cls || "") + '" data-k="' + c.k + '"' + (c.w ? ' style="width:' + c.w + 'px"' : "") + (on ? ' aria-sort="' + (sortDir === "asc" ? "ascending" : "descending") + '"' : "") + '>' + esc(c.l) + (on ? ' <span class="arrow">' + (sortDir === "asc" ? "▲" : "▼") + "</span>" : "") + "</th>";
     }).join("");
   }
+  function kpiCard(icon, label, value, color, pct, sub) {
+    return '<div class="kpi" style="--k:' + color + '"><div class="v">' + value + '</div><div class="ic">' + icon + '</div><div class="l">' + label + "</div>" +
+      (pct == null ? "" : '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div>') + (sub ? '<div class="p">' + sub + "</div>" : "") + "</div>";
+  }
+  function renderKpis(list) {
+    var el = $("kpis"); if (!el) return;
+    var n = tracks.length, have = tracks.filter(function (t) { return t.status === "have"; }), nh = have.length, nw = n - nh;
+    var priced = have.filter(function (t) { return typeof t.price === "number"; }).length, sp = spentOf(tracks);
+    var curPl = activePl && plOf(activePl);
+    var sub1 = list.length !== n ? "<b>" + list.length + "</b> " + (curPl ? "in \u00ab" + esc(curPl.name) + "\u00bb" : statusTab ? "in \u00ab" + (statusTab === "have" ? "Comprati" : "Da comprare") + "\u00bb" : "con i filtri") : "nel database";
+    el.innerHTML = kpiCard("\u266a", "Brani", n, "var(--accent)", null, sub1) +
+      kpiCard("\u2193", "Da comprare", nw, "var(--want)", n ? nw * 100 / n : 0, n ? Math.round(nw * 100 / n) + "% del database" : "") +
+      kpiCard("\u2713", "Comprati", nh, "var(--have)", n ? nh * 100 / n : 0, n ? Math.round(nh * 100 / n) + "% del database" : "") +
+      kpiCard("\u20ac", "Speso", eur(sp), "var(--accent)", null, priced ? "media " + eur(sp / priced) + " a brano" : "nessun prezzo inserito");
+  }
   function renderTable() {
     var list = filtered();
     $("tbody").innerHTML = list.map(function (t, i) {
@@ -562,6 +641,7 @@ window.claude = { use: async function (name) {
       else empty.innerHTML = "<strong>Nessun risultato</strong><span>Nessun brano corrisponde ai filtri.</span><button data-act=\"reset\">Azzera filtri</button>";
     } else empty.hidden = true;
     renderBulk(list);
+    renderKpis(list);
     var want = tracks.filter(function (t) { return t.status !== "have"; }).length;
     $("counts").innerHTML = tracks.length ? "<b>" + tracks.length + "</b> brani nel database" + (list.length !== tracks.length ? " · <b>" + list.length + "</b> " + (activePl && plOf(activePl) ? "in «" + esc(plOf(activePl).name) + "»" : statusTab && !activePl ? "in «" + (statusTab === "have" ? "Comprati" : "Da comprare") + "»" : "con i filtri") : "") + " · <b>" + want + "</b> da comprare · <b>" + (tracks.length - want) + "</b> comprati" + (spentOf(tracks) || tracks.some(function (t) { return typeof t.price === "number"; }) ? " · speso <b>" + eur(spentOf(tracks)) + "</b>" + (list.length !== tracks.length && spentOf(list) !== spentOf(tracks) ? " (" + eur(spentOf(list)) + " in questa vista)" : "") : "") : "";
   }
@@ -1177,6 +1257,11 @@ window.claude = { use: async function (name) {
     });
     var tot = spentOf(list), filt = !!($("r-from").value || $("r-to").value || $("r-store").value);
     $("r-total").textContent = eur(tot);
+    var rk = $("r-kpis");
+    if (rk) { var pr = list.filter(function (t) { return typeof t.price === "number"; }).length;
+      rk.innerHTML = kpiCard("\u20ac", filt ? "Speso (con i filtri)" : "Totale speso", eur(tot), "var(--accent)", null, filt && all.length !== list.length ? "totale generale " + eur(spentOf(all)) : "") +
+        kpiCard("\u2713", "Acquisti", list.length, "var(--have)", null, filt ? "con i filtri" : "brani comprati") +
+        kpiCard("\u00d8", "Prezzo medio", pr ? eur(tot / pr) : "\u2014", "var(--want)", null, pr ? "su " + pr + (pr === 1 ? " brano con prezzo" : " brani con prezzo") : "nessun prezzo inserito"); }
     $("r-sum").innerHTML = "<b>" + list.length + "</b> acquisti" + (filt ? " con i filtri" : "") + " \u00b7 speso <b>" + eur(tot) + "</b>" + (filt && all.length !== list.length ? " (totale generale " + eur(spentOf(all)) + ")" : "");
     var e = $("r-empty");
     if (!list.length) { e.hidden = false; e.innerHTML = all.length ? "<strong>Nessun acquisto con questi filtri</strong><span>Cambia date o store, oppure premi \u00abTutto\u00bb.</span>" : "<strong>Ancora nessun acquisto</strong><span>Nei Brani clicca su \u00abDa comprare\u00bb per segnare un brano come comprato e inserire data e prezzo.</span>"; } else e.hidden = true;
